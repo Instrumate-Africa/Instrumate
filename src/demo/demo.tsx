@@ -18,6 +18,10 @@ interface AvatarStageProps {
   mpOffset?: THREE.Vector3;
   /** Playback FPS cap (0 = uncapped). Default: 30 */
   fpsCap?: number;
+  /** Width of the centered display box. Default: 'min(90vw, 800px)' */
+  width?: string | number;
+  /** Height of the centered display box. Default: 'min(75vh, 600px)' */
+  height?: string | number;
 }
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -29,6 +33,8 @@ export default function AvatarStage({
   mpDistFromCam  = 4.0,
   mpOffset       = new THREE.Vector3(0, -1, 0),
   fpsCap         = 30,
+  width          = 'min(90vw, 800px)',
+  height         = 'min(75vh, 600px)',
 }: AvatarStageProps) {
   const mountRef  = useRef<HTMLDivElement>(null);
   const stateRef  = useRef<{
@@ -51,12 +57,6 @@ export default function AvatarStage({
 
   const [status,   setStatus]   = useState<LoadStatus>('idle');
   const [loadMsg,  setLoadMsg]  = useState('');
-  const [debugLog, setDebugLog] = useState<string[]>([]);
-
-  const log = (msg: string) => {
-    console.log('[AvatarStage]', msg);
-    setDebugLog(prev => [...prev.slice(-8), msg]);
-  };
 
   // ── main effect: Three.js lifecycle ────────────────────────────────────────
   useEffect(() => {
@@ -67,35 +67,33 @@ export default function AvatarStage({
     setStatus('loading');
     setLoadMsg('Initialising renderer…');
 
-    // ── scene ────────────────────────────────────────────────────────────────
+    // ── scene (transparent background, no fog) ───────────────────────────────
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x111318);
     s.scene = scene;
-
-    // subtle fog for depth
-    scene.fog = new THREE.FogExp2(0x111318, 0.035);
 
     // ── camera ───────────────────────────────────────────────────────────────
     const camera = new THREE.PerspectiveCamera(
       55,
       mount.clientWidth / mount.clientHeight,
-      0.01,   // near very small so skeleton always renders
+      0.01,
       1000
     );
     camera.position.set(0, 1.5, 5);
     s.camera = camera;
 
-    // ── renderer ─────────────────────────────────────────────────────────────
+    // ── renderer (alpha: true for transparent canvas) ────────────────────────
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
+      alpha: true,
       powerPreference: 'high-performance',
     });
+    renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(mount.clientWidth, mount.clientHeight);
-    renderer.shadowMap.enabled  = true;
-    renderer.shadowMap.type     = THREE.PCFSoftShadowMap;
-    renderer.outputColorSpace   = THREE.SRGBColorSpace;
-    renderer.toneMapping        = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled   = true;
+    renderer.shadowMap.type      = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace    = THREE.SRGBColorSpace;
+    renderer.toneMapping         = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.2;
     mount.appendChild(renderer.domElement);
     s.renderer = renderer;
@@ -112,7 +110,6 @@ export default function AvatarStage({
     s.controls = controls;
 
     // ── lighting ─────────────────────────────────────────────────────────────
-    // Key light
     const keyLight = new THREE.DirectionalLight(0xfff5e8, 2.5);
     keyLight.position.set(3, 6, 4);
     keyLight.castShadow = true;
@@ -121,40 +118,37 @@ export default function AvatarStage({
     keyLight.shadow.camera.far  = 30;
     scene.add(keyLight);
 
-    // Fill
     const fillLight = new THREE.DirectionalLight(0xc8d8ff, 0.8);
     fillLight.position.set(-4, 3, -2);
     scene.add(fillLight);
 
-    // Rim (back)
     const rimLight = new THREE.DirectionalLight(0x88aaff, 1.2);
     rimLight.position.set(0, 4, -5);
     scene.add(rimLight);
 
-    // Ambient
-    const ambLight = new THREE.HemisphereLight(0x8899bb, 0x332211, 0.6);
+    const ambLight = new THREE.HemisphereLight(0xffffff, 0x888888, 0.8);
     scene.add(ambLight);
 
-    // ── debug helpers ─────────────────────────────────────────────────────────
-    const axes = new THREE.AxesHelper(1.5);
-    scene.add(axes);
-
-    const grid = new THREE.GridHelper(10, 20, 0x334466, 0x222233);
-    (grid.material as THREE.Material).opacity = 0.4;
+    // ── subtle grid & shadow-only ground ─────────────────────────────────────
+    const grid = new THREE.GridHelper(6, 12, 0x99aacc, 0xccd6e6);
+    (grid.material as THREE.Material).opacity = 0.25;
     (grid.material as THREE.Material).transparent = true;
     scene.add(grid);
 
-    // ── ground plane (receives shadow) ────────────────────────────────────────
     const groundGeo = new THREE.PlaneGeometry(20, 20);
-    const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x141820,
-      roughness: 0.9,
-      metalness: 0.05,
-    });
+    const groundMat = new THREE.ShadowMaterial({ opacity: 0.18 });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
+
+    // Hide any debug landmark/bone meshes or lines attached by ThreeMpPose
+    const mpPoseAny = s.mpPose as unknown as Record<string, unknown>;
+    for (const val of Object.values(mpPoseAny)) {
+      if (val instanceof THREE.Object3D) {
+        val.visible = false;
+      }
+    }
 
     // ── load avatar ──────────────────────────────────────────────────────────
     setLoadMsg('Loading avatar…');
@@ -163,9 +157,6 @@ export default function AvatarStage({
     gltfLoader.load(
       avatarUrl,
       (gltf) => {
-        log(`GLB loaded — scene children: ${gltf.scene.children.length}`);
-
-        // Enable shadows on every mesh
         gltf.scene.traverse((node) => {
           if ((node as THREE.Mesh).isMesh) {
             node.castShadow    = true;
@@ -173,10 +164,6 @@ export default function AvatarStage({
           }
           if ((node as THREE.SkinnedMesh).isSkinnedMesh) {
             s.skeleton = (node as THREE.SkinnedMesh).skeleton;
-            log(`Skeleton found on "${node.name}" — ${s.skeleton.bones.length} bones`);
-            // Log bone names for debugging
-            const boneNames = s.skeleton.bones.map(b => b.name).join(', ');
-            log(`Bones: ${boneNames}`);
           }
         });
 
@@ -189,20 +176,16 @@ export default function AvatarStage({
         box.getSize(size);
         box.getCenter(center);
 
-        log(`Avatar size: ${size.toArray().map(v => v.toFixed(2))} center: ${center.toArray().map(v => v.toFixed(2))}`);
-
-        // Place the ground exactly under the avatar's feet
         ground.position.y = box.min.y;
+        grid.position.y   = box.min.y + 0.001;
 
-        // Point controls at mid-torso
         const torsoY = center.y * 0.65;
         controls.target.set(center.x, torsoY, center.z);
 
-        // Compute camera distance that fits the full avatar
         const maxDim = Math.max(size.x, size.y, size.z);
         const fovRad = camera.fov * (Math.PI / 180);
-        let dist    = Math.abs(maxDim / (2 * Math.tan(fovRad / 2)));
-        dist        *= 1.8;   // pull back 80 % extra so full body is visible
+        let dist     = Math.abs(maxDim / (2 * Math.tan(fovRad / 2)));
+        dist        *= 1.8;
 
         camera.position.set(center.x, torsoY, center.z + dist);
         camera.lookAt(center.x, torsoY, center.z);
@@ -218,7 +201,6 @@ export default function AvatarStage({
       },
       (err) => {
         console.error('GLB load error', err);
-        log(`GLB error: ${String(err)}`);
         setStatus('error');
         setLoadMsg('Failed to load avatar');
       }
@@ -233,12 +215,10 @@ export default function AvatarStage({
       })
       .then((data) => {
         s.mpData = data;
-        log(`MP data loaded — ${data.length} frames`);
         if (s.skeleton) setStatus('ready');
       })
       .catch((err) => {
         console.error('JSON load error', err);
-        log(`JSON error: ${String(err)}`);
         setStatus('error');
         setLoadMsg('Failed to load animation JSON');
       });
@@ -249,7 +229,6 @@ export default function AvatarStage({
     function animate(ts: number) {
       s.rafId = requestAnimationFrame(animate);
 
-      // FPS cap
       if (frameDuration > 0 && ts - s.lastTs < frameDuration) return;
       s.lastTs = ts;
 
@@ -261,9 +240,13 @@ export default function AvatarStage({
         s.mpPose.add3dJointsForMixamo();
         s.mpPose.rigSolverForMixamo(s.skeleton);
 
-        s.frameIndex = (s.frameIndex + 1) % s.mpData.length;
+        for (const val of Object.values(mpPoseAny)) {
+          if (val instanceof THREE.Object3D && val.visible) {
+            val.visible = false;
+          }
+        }
 
-        if (s.frameIndex === 0) log('Animation looped');
+        s.frameIndex = (s.frameIndex + 1) % s.mpData.length;
       }
 
       controls.update();
@@ -272,41 +255,42 @@ export default function AvatarStage({
 
     s.rafId = requestAnimationFrame(animate);
 
-    // ── resize handler ───────────────────────────────────────────────────────
-    function onResize() {
-      if (!mount) return;
-      const w = mount.clientWidth;
-      const h = mount.clientHeight;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    }
-    window.addEventListener('resize', onResize);
+    // ── resize observer for the centered display box ─────────────────────────
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width: w, height: h } = entry.contentRect;
+        if (w > 0 && h > 0) {
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+      }
+    });
+    resizeObserver.observe(mount);
 
     // ── cleanup ───────────────────────────────────────────────────────────────
     return () => {
-      window.removeEventListener('resize', onResize);
+      resizeObserver.disconnect();
       cancelAnimationFrame(s.rafId);
       controls.dispose();
       renderer.dispose();
       if (mount.contains(renderer.domElement)) {
         mount.removeChild(renderer.domElement);
       }
-      // Dispose scene resources
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           (obj as THREE.Mesh).geometry?.dispose();
           const mat = (obj as THREE.Mesh).material;
-          if (Array.isArray(mat)) mat.forEach(m => m.dispose());
+          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
           else mat?.dispose();
         }
       });
-      s.renderer  = null;
-      s.skeleton  = null;
-      s.mpData    = null;
-      s.camera    = null;
-      s.controls  = null;
-      s.scene     = null;
+      s.renderer   = null;
+      s.skeleton   = null;
+      s.mpData     = null;
+      s.camera     = null;
+      s.controls   = null;
+      s.scene      = null;
       s.frameIndex = 0;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -316,118 +300,108 @@ export default function AvatarStage({
   return (
     <div
       style={{
-        position: 'relative',
-        width: '100%',
-        height: '100vh',
-        background: '#111318',
-        fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+        display:        'flex',
+        alignItems:     'center',
+        justifyContent: 'center',
+        width:          '100%',
+        minHeight:      '100vh',
+        background:     'transparent',
+        padding:        '1.5rem',
+        boxSizing:      'border-box',
+        fontFamily:     "'JetBrains Mono', 'Fira Code', monospace",
       }}
     >
-      {/* Three.js canvas mount */}
+      {/* Centered Display Box */}
       <div
-        ref={mountRef}
-        style={{ width: '100%', height: '100%' }}
-      />
+        style={{
+          position:     'relative',
+          width,
+          height,
+          borderRadius: '16px',
+          overflow:     'hidden',
+          background:   'transparent',
+          border:       '1px solid rgba(100, 116, 139, 0.25)',
+          boxShadow:    '0 12px 36px rgba(0, 0, 0, 0.1)',
+        }}
+      >
+        {/* Three.js canvas mount */}
+        <div
+          ref={mountRef}
+          style={{ width: '100%', height: '100%' }}
+        />
 
-      {/* Loading / Error overlay */}
-      {(status === 'loading' || status === 'error') && (
+        {/* Loading / Error overlay */}
+        {(status === 'loading' || status === 'error') && (
+          <div
+            style={{
+              position:       'absolute',
+              inset:          0,
+              display:        'flex',
+              flexDirection:  'column',
+              alignItems:     'center',
+              justifyContent: 'center',
+              background:     'rgba(255, 255, 255, 0.6)',
+              backdropFilter: 'blur(6px)',
+              color:          status === 'error' ? '#dc2626' : '#2563eb',
+              gap:            '1rem',
+              pointerEvents:  'none',
+            }}
+          >
+            {status === 'loading' && (
+              <svg width="40" height="40" viewBox="0 0 40 40" style={{ animation: 'spin 1s linear infinite' }}>
+                <circle cx="20" cy="20" r="16" fill="none" stroke="#2563eb" strokeWidth="3" strokeDasharray="60 40" />
+                <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+              </svg>
+            )}
+            <span style={{ fontSize: '0.85rem', letterSpacing: '0.08em', opacity: 0.9 }}>
+              {loadMsg || (status === 'error' ? 'Load failed' : 'Loading…')}
+            </span>
+          </div>
+        )}
+
+        {/* Status badge */}
         <div
           style={{
             position:      'absolute',
-            inset:         0,
-            display:       'flex',
-            flexDirection: 'column',
-            alignItems:    'center',
-            justifyContent:'center',
-            background:    'rgba(10,11,16,0.82)',
-            backdropFilter:'blur(6px)',
-            color:         status === 'error' ? '#ff6b6b' : '#8ab4f8',
-            gap:           '1rem',
-            pointerEvents: 'none',
-          }}
-        >
-          {status === 'loading' && (
-            <svg width="40" height="40" viewBox="0 0 40 40" style={{ animation: 'spin 1s linear infinite' }}>
-              <circle cx="20" cy="20" r="16" fill="none" stroke="#8ab4f8" strokeWidth="3" strokeDasharray="60 40" />
-              <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-            </svg>
-          )}
-          <span style={{ fontSize: '0.85rem', letterSpacing: '0.08em', opacity: 0.9 }}>
-            {loadMsg || (status === 'error' ? 'Load failed' : 'Loading…')}
-          </span>
-        </div>
-      )}
-
-      {/* Debug log panel */}
-      <div
-        style={{
-          position:       'absolute',
-          bottom:         12,
-          left:           12,
-          maxWidth:       420,
-          background:     'rgba(0,0,0,0.55)',
-          backdropFilter: 'blur(4px)',
-          border:         '1px solid rgba(138,180,248,0.15)',
-          borderRadius:   6,
-          padding:        '8px 12px',
-          color:          '#8ab4f8',
-          fontSize:       '0.68rem',
-          lineHeight:     1.5,
-          letterSpacing:  '0.05em',
-          pointerEvents:  'none',
-        }}
-      >
-        <div style={{ marginBottom: 4, opacity: 0.5, textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: '0.6rem' }}>
-          debug log
-        </div>
-        {debugLog.length === 0
-          ? <span style={{ opacity: 0.4 }}>—</span>
-          : debugLog.map((line, i) => <div key={i}>{line}</div>)
-        }
-      </div>
-
-      {/* Status badge */}
-      <div
-        style={{
-          position:      'absolute',
-          top:           12,
-          right:         12,
-          padding:       '4px 10px',
-          borderRadius:  4,
-          fontSize:      '0.65rem',
-          letterSpacing: '0.12em',
-          textTransform: 'uppercase',
-          background:    status === 'ready'   ? 'rgba(72,199,142,0.15)'
-                       : status === 'error'   ? 'rgba(255,107,107,0.15)'
-                       : 'rgba(138,180,248,0.1)',
-          border: `1px solid ${
-            status === 'ready' ? 'rgba(72,199,142,0.4)'
-            : status === 'error' ? 'rgba(255,107,107,0.4)'
-            : 'rgba(138,180,248,0.25)'
-          }`,
-          color: status === 'ready' ? '#48c78e' : status === 'error' ? '#ff6b6b' : '#8ab4f8',
-        }}
-      >
-        {status}
-      </div>
-
-      {/* Controls hint */}
-      {status === 'ready' && (
-        <div
-          style={{
-            position:      'absolute',
-            top:           12,
-            left:          12,
+            top:           14,
+            right:         14,
+            padding:       '4px 10px',
+            borderRadius:  6,
             fontSize:      '0.65rem',
-            letterSpacing: '0.08em',
-            color:         'rgba(138,180,248,0.45)',
-            lineHeight:    1.7,
+            letterSpacing: '0.12em',
+            textTransform: 'uppercase',
+            background:    status === 'ready'   ? 'rgba(22, 163, 74, 0.12)'
+                         : status === 'error'   ? 'rgba(220, 38, 38, 0.12)'
+                         : 'rgba(37, 99, 235, 0.1)',
+            border: `1px solid ${
+              status === 'ready' ? 'rgba(22, 163, 74, 0.35)'
+              : status === 'error' ? 'rgba(220, 38, 38, 0.35)'
+              : 'rgba(37, 99, 235, 0.25)'
+            }`,
+            color: status === 'ready' ? '#16a34a' : status === 'error' ? '#dc2626' : '#2563eb',
           }}
         >
-          <div>Drag — orbit</div>
-          <div>Scroll — zoom</div>
+          {status}
         </div>
-      )}
+
+        {/* Controls hint */}
+        {status === 'ready' && (
+          <div
+            style={{
+              position:      'absolute',
+              top:           14,
+              left:          14,
+              fontSize:      '0.65rem',
+              letterSpacing: '0.08em',
+              color:         'rgba(71, 85, 105, 0.75)',
+              lineHeight:    1.7,
+            }}
+          >
+            <div>Drag — orbit</div>
+            <div>Scroll — zoom</div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
