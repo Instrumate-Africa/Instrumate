@@ -10,6 +10,7 @@ import {
   HandMetal 
 } from "lucide-react";
 import PageWrapper from "../components/PageWrapper";
+import SignShowcase from "../components/SignShowcase";
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
@@ -176,6 +177,10 @@ const Home: React.FC = () => {
           </div>
         </section>
 
+        {/* --- 4. SIGN SHOWCASE SECTION --- */}    
+        <SignShowcase />
+
+
         {/* --- 3. FEATURE GRID --- */}
         <section className="max-w-7xl mx-auto px-6 mt-48">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
@@ -219,6 +224,7 @@ const Home: React.FC = () => {
 
           </div>
         </section>
+
 
       </main>
     </PageWrapper>

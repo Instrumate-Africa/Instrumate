@@ -1,7 +1,9 @@
+// src/pages/Login.tsx
 import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import api from "../api/axios";
+import loginIllustration from "../assets/composition-14.svg";
 
 const Login: React.FC = () => {
   const [username, setUsername] = useState("");
@@ -29,9 +31,9 @@ const Login: React.FC = () => {
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }} 
-      animate={{ opacity: 1 }} 
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="flex min-h-[80vh] w-full max-w-6xl mx-auto bg-white rounded-[3rem] overflow-hidden shadow-2xl border border-[#EBE9E0]"
     >
@@ -46,9 +48,9 @@ const Login: React.FC = () => {
               <label className="block text-[10px] uppercase tracking-widest font-bold text-[#514B5C] mb-1">
                 Username
               </label>
-              <input 
-                type="text" 
-                value={username} 
+              <input
+                type="text"
+                value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 className="w-full bg-transparent outline-none text-[#2D1A4A] font-medium"
                 placeholder="Enter username"
@@ -60,9 +62,9 @@ const Login: React.FC = () => {
               <label className="block text-[10px] uppercase tracking-widest font-bold text-[#514B5C] mb-1">
                 Password
               </label>
-              <input 
-                type="password" 
-                value={password} 
+              <input
+                type="password"
+                value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full bg-transparent outline-none text-[#2D1A4A] font-medium"
                 placeholder="••••••••"
@@ -70,8 +72,8 @@ const Login: React.FC = () => {
               />
             </div>
 
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               className="w-full bg-[#5E3BEE] text-white font-bold py-4 rounded-2xl shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all"
             >
               Continue
@@ -79,20 +81,23 @@ const Login: React.FC = () => {
           </form>
 
           <p className="mt-8 text-center text-sm text-[#514B5C]">
-            New to Instrumate? <Link to="/signup" className="text-[#5E3BEE] font-bold">Create Account</Link>
+            New to Instrumate?{" "}
+            <Link to="/signup" className="text-[#5E3BEE] font-bold">
+              Create Account
+            </Link>
           </p>
         </div>
       </div>
 
-      {/* Right Side: 3D Illustration */}
-      <motion.div 
+      {/* Right Side: Illustration */}
+      <motion.div
         layoutId="auth-image"
-        className="hidden md:flex w-1/2 bg-gradient-to-br from-[#E9E4FF] to-[#FAF9F6] items-center justify-center p-12"
+        className="hidden md:flex w-1/2 bg-gradient-to-br from-[#E8F4FD] to-[#FAF9F6] items-center justify-center p-8"
       >
-        <img 
-          src="https://illustrations.popsy.co/blue/studying.svg" 
-          alt="Secure Login" 
-          className="w-full max-w-md drop-shadow-2xl"
+        <img
+          src={loginIllustration}
+          alt="Secure Login"
+          className="w-full h-auto object-contain mix-blend-multiply"
         />
       </motion.div>
     </motion.div>

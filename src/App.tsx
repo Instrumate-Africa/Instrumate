@@ -17,11 +17,11 @@ import Translation from "./pages/Translation";
 import Login from "./pages/Login";
 import SignUp from "./pages/SignUp";
 import Logout from "./pages/Logout";
-import Demo from "./demo/demo";
 import TeamPage from './pages/Team';
 
 import { Courses } from './pages/lms/Courses';
 import { Classroom } from './pages/lms/Classroom';
+import AvaterStage from "./demo/AvaterStage";
 
 function AnimatedRoutes() {
   const location = useLocation();
@@ -44,7 +44,7 @@ function AnimatedRoutes() {
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<SignUp />} />
           <Route path="/logout" element={<Logout />} />
-          <Route path="/demo" element={<Demo />} />
+          <Route path="/demo" element={<AvaterStage />} />
           {/* Catalog route */}
           <Route path="/courses" element={<Courses />} />
           {/* Classroom unified layout */}
