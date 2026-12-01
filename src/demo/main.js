@@ -1,10 +1,12 @@
+// src/main.js
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ThreeMpPose } from './RPMThreeMpPose.js';
+import { ThreeMpPose } from './RPMThreeMpPose';
 
-let camera, scene, renderer, controls, skeleton;
+let camera, scene, renderer, controls, skeleton, skinnedMesh;
 let mpPose = new ThreeMpPose();
+let ready = false;
 
 // --- Basic Three.js setup ---
 scene = new THREE.Scene();
@@ -43,10 +45,14 @@ loader.load('/female.glb', (gltf) => {
   gltf.scene.traverse((o) => {
     if (o.isSkinnedMesh) {
       skeleton = o.skeleton;
+      skinnedMesh = o;
+      // three.js culls skinned meshes using their REST-pose bounds; once the body moves away
+      // from them the mesh can disappear. Never cull the avatar.
+      o.frustumCulled = false;
     }
   });
 
-  // --- AUTO-FRAME AVATAR (corrected) ---
+  // --- AUTO-FRAME AVATAR ---
   const box = new THREE.Box3().setFromObject(gltf.scene);
   const size = new THREE.Vector3();
   box.getSize(size);
@@ -64,7 +70,7 @@ loader.load('/female.glb', (gltf) => {
   let cameraZ = Math.abs(maxDim / 2 / Math.tan(fov / 2));
 
   // Pull back more to see entire avatar
-  cameraZ *= 2.0; // instead of 1.5
+  cameraZ *= 2.0;
 
   // Center camera at full body height
   camera.position.set(center.x, center.y, cameraZ);
@@ -76,7 +82,7 @@ loader.load('/female.glb', (gltf) => {
 
 // --- Load a MediaPipe JSON frame (or array of frames) ---
 let mediapipeData = null;
-fetch('/BETTER_smoothed_frozen.json')
+fetch('/ALWAYS_final_flatfingers_close.json')
   .then(r => r.json())
   .then(data => {
     mediapipeData = data;
@@ -88,14 +94,18 @@ function animate() {
   requestAnimationFrame(animate);
 
   if (skeleton && mediapipeData) {
+    // one-time setup: records the rest pose (so it must run before the first solve)
+    if (!ready) {
+      mpPose.setup(skeleton, mediapipeData, skinnedMesh);   // mesh -> torso keep-out is measured from the real body
+      ready = true;
+    }
+
     const mpFrame = mediapipeData[frameIndex];
 
     mpPose.updateMpLandmarks(mpFrame);
-    mpPose.transformToWorld(camera, 0.1, new THREE.Vector3(0, -1, 0)); 
-    // ^ optional offset down to counter frozen hips
-
+    mpPose.transformToBody();            // fixed body frame: independent of the camera
     mpPose.add3dJointsForMixamo();
-    mpPose.rigSolverForMixamo(skeleton);
+    mpPose.rigSolverForMixamo(skeleton); // direction matching + chest twist + limits + arm IK
 
     frameIndex = (frameIndex + 1) % mediapipeData.length;
   }
@@ -105,6 +115,28 @@ function animate() {
 }
 
 animate();
+
+// --- Live toggles for before/after comparison ---
+//   I = arm IK on/off      C = constraints (chest twist, joint limits, torso keep-out) on/off
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'i' || e.key === 'I') {
+    mpPose.useArmIK = !mpPose.useArmIK;
+    console.log('Arm IK:', mpPose.useArmIK);
+  }
+  if (e.key === 'c' || e.key === 'C') {
+    mpPose.useConstraints = !mpPose.useConstraints;
+    console.log('Constraints:', mpPose.useConstraints);
+  }
+});
+
+//   F = finger mode: cycles direction-match (0) / balanced (0.5) / position-match (1)
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'f' || e.key === 'F') {
+    const modes = [0, 0.5, 1];
+    mpPose.fingerPositionBlend = modes[(modes.indexOf(mpPose.fingerPositionBlend) + 1) % modes.length];
+    console.log('Finger position blend:', mpPose.fingerPositionBlend);
+  }
+});
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
