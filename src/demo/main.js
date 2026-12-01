@@ -1,5 +1,5 @@
 // src/main.js
-//this is just for reference, the actual demo is in src/demo/AvaterStage.tsx
+//this is just for reference, the actual demo is in src/demo/AvaterStage.tsx. Yes please check that
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
